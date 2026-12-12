@@ -24,7 +24,7 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
 h1,h2,h3,p{margin:0}h1,h2,h3{line-height:1.08}
 [hidden]{display:none!important}
 svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.pic{position:relative;overflow:hidden;width:100%;height:100%;background:#2a2a2f}.pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:opacity .8s ease}.pic img.x{opacity:0}.pic img.x.on{opacity:1}.pic.mir{transform:scaleX(-1)}.pic img:only-child{animation:kb 9s ease-in-out infinite alternate}@keyframes kb{to{transform:scale(1.07)}}
+.pic{position:relative;overflow:hidden;width:100%;height:100%;background:#2a2a2f}.pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:opacity .8s ease}.pic img.x{opacity:0}.pic img.x.on{opacity:1}.pic.mir{transform:scaleX(-1)}.pic.vid video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.pic img:only-child{animation:kb 9s ease-in-out infinite alternate}@keyframes kb{to{transform:scale(1.07)}}
 .fig line.b{stroke:var(--fc,var(--acc));stroke-width:5;stroke-linecap:round}.fig line.far{opacity:.45}.fig .hd{fill:var(--fc,var(--acc))}.fig .gnd{stroke:var(--mut);opacity:.35;stroke-width:1}.fig .pr{fill:#5a5962}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -412,6 +412,12 @@ const BACK='<svg class="i" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg>';
 const FR={wallsit:["wallsit"],plank:["plank"],child:["child"],splank:["splank"],quad:["quad"],pigeon:["pigeon"],butterfly:["butterfly"]};
 "jj hipc legsw hk butt sidestr squat sumo curtsy lunge jsquat bridge bridge1 donkey hydrant sideleg clam crunch revcrunch flutter legraise russian bicycle mc deadbug kpush superman cobra hams breathe".split(" ").forEach(k=>FR[k]=[k+"_a",k+"_b"]);
 function frames(id){if(FR[id])return [FR[id],0];const b=id.slice(0,-1);return FR[b]&&/[LR]$/.test(id)?[FR[b],id.endsWith("R")]:[null,0]}
+const VID=new Set("jj hipc legsw hk butt sidestr squat sumo curtsy lunge jsquat bridge bridge1 donkey hydrant sideleg clam crunch revcrunch flutter legraise russian bicycle mc deadbug kpush superman cobra hams breathe".split(" "));
+function vbase(id){return VID.has(id)?id:(/[LR]$/.test(id)&&VID.has(id.slice(0,-1))?id.slice(0,-1):null)}
+function mov(id){const b=vbase(id);if(!b)return pic(id);const m=/R$/.test(id)&&b!==id;return `<div class="pic vid${m?" mir":""}" data-id="${id}"><img src="img/${b}_a.webp" alt=""><video src="vid/${b}.mp4" poster="img/${b}_a.webp" muted playsinline loop autoplay preload="auto" disablepictureinpicture></video></div>`}
+document.addEventListener("error",e=>{const t=e.target;if(t.tagName!=="VIDEO")return;const p=t.closest(".pic.vid");if(p&&p.isConnected)p.outerHTML=pic(p.dataset.id)},true);
+function syncVideos(){for(const v of document.querySelectorAll(".pic.vid video")){const still=!!v.closest("[hidden],.still");if(still&&!v.paused)v.pause();else if(!still&&v.paused){const p=v.play();if(p&&p.catch)p.catch(()=>{})}}}
+setInterval(syncVideos,500);
 function pic(id){const [f,m]=frames(id);if(!f)return fig(X[id][1]);return `<div class="pic${m?" mir":""}" data-id="${id}">${f.map((k,i)=>`<img src="img/${k}.webp" alt="" decoding="async"${i?' class="x"':""}>`).join("")}</div>`}
 document.addEventListener("error",e=>{const t=e.target;if(t.tagName!=="IMG")return;const p=t.closest(".pic");if(p&&p.isConnected)p.outerHTML=fig(X[p.dataset.id][1])},true);
 setInterval(()=>{for(const p of document.querySelectorAll(".pic")){if(p.closest("[hidden],.still")||RM.matches)continue;const im=p.querySelectorAll("img");if(im.length<2)continue;const k=((+p.dataset.k||0)+1)%im.length;p.dataset.k=k;im.forEach((x,i)=>x.classList.toggle("on",i>0&&i<=k))}},1400);
@@ -494,7 +500,7 @@ function drawDetail(){
 
 /* ---------- Fiche exercice & réglages ---------- */
 function sheet(html){const s=$("#sheet");s.innerHTML=`<div class="sb"><div class="grab"></div>${html}</div>`;s.hidden=false}
-function openEx(id){const x=X[id];sheet(`<h2>${x[0]}</h2><div class="stage">${pic(id)}</div><div class="mc">${x[4].map(m=>`<span>${MU[m]}</span>`).join("")||"<span>Récupération</span>"}</div><p class="cue">${x[5]}</p>${x[4].length?`<div class="bms">${body(x[4],"f")}${body(x[4],"b")}</div>`:""}<button class="btn2" data-act="close-sheet">Fermer</button>`)}
+function openEx(id){const x=X[id];sheet(`<h2>${x[0]}</h2><div class="stage">${mov(id)}</div><div class="mc">${x[4].map(m=>`<span>${MU[m]}</span>`).join("")||"<span>Récupération</span>"}</div><p class="cue">${x[5]}</p>${x[4].length?`<div class="bms">${body(x[4],"f")}${body(x[4],"b")}</div>`:""}<button class="btn2" data-act="close-sheet">Fermer</button>`)}
 let ED={};
 function openEdit(){ED={plan:S.plan,level:S.level};drawEdit()}
 function drawEdit(){sheet(`<h2>Mon programme</h2>${Object.entries(PLANS).map(([k,p])=>`<button class="opt ${ED.plan===k?"on":""}" data-ed="plan:${k}"><b>${p.n}</b><small>${p.d}</small></button>`).join("")}<span class="lb">Niveau</span><div class="seg" style="margin-bottom:22px">${LV.map((l,i)=>`<button class="${ED.level===i?"on":""}" data-ed="level:${i}">${l.n}</button>`).join("")}</div><button class="btn" data-act="save-edit">Enregistrer</button><p class="note">Chaque programme garde sa propre progression.</p>`)}
@@ -555,7 +561,7 @@ function drawPlayer(){
   }else{
     const mid=st.r?`<div class="reps"><b>x${st.r}</b><small id="pt">0:00</small></div><button class="btn" data-act="pl-next" style="max-width:360px;margin:6px auto 0">Terminé ✓</button>`
       :`<div class="clock"><svg viewBox="0 0 180 180"><circle class="tr" cx="90" cy="90" r="80"/><circle class="pg" id="pg" cx="90" cy="90" r="80" stroke-dasharray="${C}" stroke-dashoffset="0"/></svg><b id="pt">${mmss(P.left)}</b></div>`;
-    body=`<div class="pw ${P.paused?"still":""}"><button class="stage" data-ex="${st.id}" aria-label="Voir les consignes">${pic(st.id)}</button><h2 class="pn">${nm(st)}</h2><p class="pm">${X[st.id][4].map(m=>MU[m]).join(" · ")}</p>${mid}
+    body=`<div class="pw ${P.paused?"still":""}"><button class="stage" data-ex="${st.id}" aria-label="Voir les consignes">${mov(st.id)}</button><h2 class="pn">${nm(st)}</h2><p class="pm">${X[st.id][4].map(m=>MU[m]).join(" · ")}</p>${mid}
     <div class="ctr"><button class="cb" data-act="pl-prev" aria-label="Précédent"><svg viewBox="0 0 24 24"><path d="M18 5v14L8 12zM5 5h2.5v14H5z"/></svg></button><div style="display:flex;justify-content:center">${pause}</div><button class="cb" data-act="pl-next" aria-label="Suivant"><svg viewBox="0 0 24 24"><path d="M6 5v14l10-7zM16.5 5H19v14h-2.5z"/></svg></button></div></div>`;
   }
   $("#player").innerHTML=top+body;upd();
