@@ -507,10 +507,13 @@ function drawEdit(){sheet(`<h2>Mon programme</h2>${Object.entries(PLANS).map(([k
 function ask(t,m,ok){return new Promise(res=>{const d=$("#dlg");d.innerHTML=`<div class="dbox"><h3>${t}</h3><p>${m}</p><div class="drow"><button class="btn2" data-r="0">Annuler</button><button class="btn" data-r="1" style="font-size:16px">${ok}</button></div></div>`;d.hidden=false;d.onclick=e=>{const b=e.target.closest("[data-r]");if(!b&&e.target!==d)return;d.hidden=true;res(!!b&&b.dataset.r==="1")}})}
 
 /* ---------- Son & voix ---------- */
-let AC=null, VO=null;
-const pickVoice=()=>{try{const v=speechSynthesis.getVoices();VO=v.find(x=>/^fr[-_]FR/i.test(x.lang))||v.find(x=>/^fr/i.test(x.lang))||null}catch(e){}};
+let AC=null, VO=null, VE=null;
+const pickVoice=()=>{try{const v=speechSynthesis.getVoices();VO=v.find(x=>/^fr[-_]FR/i.test(x.lang))||v.find(x=>/^fr/i.test(x.lang))||null;VE=v.find(x=>/^en[-_](US|GB)/i.test(x.lang))||v.find(x=>/^en/i.test(x.lang))||null}catch(e){}};
 try{pickVoice();speechSynthesis.onvoiceschanged=pickVoice}catch(e){}
-function speak(t){if(!S.voice)return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="fr-FR";if(VO)u.voice=VO;u.rate=1.03;speechSynthesis.speak(u)}catch(e){}}
+function speak(t,q){if(!S.voice)return;try{if(!q)speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="fr-FR";if(VO)u.voice=VO;u.rate=1.03;speechSynthesis.speak(u)}catch(e){}}
+/* Annonces du coach en anglais (mi-temps, compte à rebours) : dites à l'instant précis, elles coupent la phrase en cours */
+function say(t){if(!S.voice)return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="en-US";if(VE)u.voice=VE;u.rate=1.05;speechSynthesis.speak(u)}catch(e){}}
+const CNT={3:"Three",2:"Two",1:"One"};
 function beep(f=760,d=.13){if(!S.beep)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime;o.type="sine";o.frequency.value=f;o.connect(g);g.connect(AC.destination);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.35,t+.015);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.start(t);o.stop(t+d+.03)}catch(e){}}
 function unlock(){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume()}catch(e){}}
 
@@ -526,12 +529,13 @@ async function startW(){
   go(0);clearInterval(TK);TK=setInterval(tick,200);
 }
 const nm=s=>X[s.id][0];
-function go(i){
-  if(i>=P.st.length)return finish();
-  P.i=Math.max(0,i);const st=P.st[P.i];P.left=st.s??null;P.len=st.s||0;P.t0=0;P.bp=0;P.half=false;
+function go(i,auto){
+  if(i>=P.st.length)return finish(auto);
+  P.i=Math.max(0,i);const st=P.st[P.i];P.left=st.s??null;P.len=st.s||0;P.t0=0;P.bp=0;P.vc=0;P.half=false;
   const nx=P.st[P.i+1];
-  if(st.rest)speak(st.prep?`Préparez-vous. Premier exercice : ${nm(nx)}`:`Repos. Prochain exercice : ${nm(nx)}${nx.r?`, ${nx.r} répétitions`:""}`);
-  else speak(st.r?`${nm(st)}. ${st.r} répétitions`:`${nm(st)}. ${st.s} secondes. C'est parti !`);
+  /* auto = enchaînement naturel après le compte à rebours : on laisse finir « Stop » / « Go » */
+  if(st.rest)speak(st.prep?`Préparez-vous. Premier exercice : ${nm(nx)}`:st.s<=6?`Ensuite : ${nm(nx)}`:`Repos. Prochain exercice : ${nm(nx)}${nx.r?`, ${nx.r} répétitions`:""}`,auto);
+  else if(!auto)speak(st.r?`${nm(st)}. ${st.r} répétitions`:`${nm(st)}. ${st.s} secondes. C'est parti !`);
   drawPlayer();
 }
 function tick(){
@@ -540,9 +544,11 @@ function tick(){
   P.el+=dt;P.t0+=dt;
   if(P.left!=null){
     P.left-=dt;const c=Math.ceil(P.left);
-    if(!P.st[P.i].rest&&!P.half&&P.len>=30&&P.left<=P.len/2){P.half=true;speak("Mi-temps, tiens bon !")}
+    const rs=P.st[P.i].rest;
+    if(!rs&&!P.half&&P.len>=10&&P.left<=P.len/2){P.half=true;say("Half time!")}
     if(c<=3&&c>=1&&P.bp!==c){P.bp=c;beep(660)}
-    if(P.left<=0){beep(990,.35);go(P.i+1);return}
+    if(c>=1&&c<=(rs?4:3)&&P.vc!==c){P.vc=c;say(c===4?"Ready?":CNT[c]+"…")}
+    if(P.left<=0){beep(990,.35);say(rs?"Go!":"Stop!");go(P.i+1,true);return}
   }
   upd();
 }
@@ -572,8 +578,8 @@ function upd(){
   else if(st.r)el.textContent=mmss(P.t0);
   else{el.textContent=mmss(Math.ceil(P.left));const g=document.getElementById("pg");if(g)g.setAttribute("stroke-dashoffset",C*(1-Math.max(0,P.left)/P.len))}
 }
-function finish(){
-  P.fin=true;beep(990,.5);speak("Bravo ! Séance terminée.");
+function finish(auto){
+  P.fin=true;if(!auto)beep(990,.5);speak("Bravo ! Séance terminée.",auto);
   const n=P.ex.length,c=kcal(P.el);
   $("#player").innerHTML=`<div class="pw"><div class="res"><div class="ok"><svg class="i" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div><h2>Séance terminée !</h2><p style="color:var(--mut)">${esc(P.w.title)} · ${esc(P.w.sub)}</p>
   <div class="rg"><div><b>${mmss(P.el)}</b><small>Durée</small></div><div><b>${c}</b><small>kcal</small></div><div><b>${n}</b><small>Exercices</small></div></div>
