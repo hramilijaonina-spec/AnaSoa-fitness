@@ -513,7 +513,15 @@ try{pickVoice();speechSynthesis.onvoiceschanged=pickVoice}catch(e){}
 function speak(t,q){if(!S.voice)return;try{if(!q)speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="fr-FR";if(VO)u.voice=VO;u.rate=1.03;speechSynthesis.speak(u)}catch(e){}}
 /* Annonces du coach en anglais (mi-temps, compte à rebours) : dites à l'instant précis, elles coupent la phrase en cours */
 function say(t){if(!S.voice)return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="en-US";if(VE)u.voice=VE;u.rate=1.05;speechSynthesis.speak(u)}catch(e){}}
-const CNT={3:"Three",2:"Two",1:"One"};
+/* Voix du coach : petits clips audio (snd/*.mp3) joués par un seul lecteur débloqué au toucher de « Commencer ».
+   Plus fiable sur téléphone que la synthèse vocale lancée par le minuteur. Repli sur la synthèse si le clip échoue. */
+const CTX={half:"Half time!",three:"Three",two:"Two",one:"One",stop:"Stop!",ready:"Ready?",go:"Go!"};
+const CNT={3:"three",2:"two",1:"one"};
+let CA=null;
+function unlockCoach(){try{CA=CA||new Audio();CA.preload="auto";CA.src="snd/silence.mp3";const p=CA.play();if(p&&p.catch)p.catch(()=>{})}catch(e){}}
+function coach(k){if(!S.voice)return;try{speechSynthesis.cancel()}catch(e){}
+  try{if(!CA)throw 0;CA.pause();CA.src="snd/"+k+".mp3";CA.currentTime=0;const p=CA.play();if(p&&p.catch)p.catch(()=>say(CTX[k]))}catch(e){say(CTX[k])}}
+
 function beep(f=760,d=.13){if(!S.beep)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime;o.type="sine";o.frequency.value=f;o.connect(g);g.connect(AC.destination);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.35,t+.015);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.start(t);o.stop(t+d+.03)}catch(e){}}
 function unlock(){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume()}catch(e){}}
 
@@ -521,12 +529,12 @@ function unlock(){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)
 let P=null, TK=null;
 function mkSteps(w){const o=[{rest:1,prep:1,s:S.prep}];w.secs.forEach(sc=>{const R=sc.main?w.rounds:1;for(let r=1;r<=R;r++)sc.items.forEach((it,i)=>{if(o.length>1)o.push({rest:1,s:sc.main&&(i||r>1)?w.rest:8});o.push({...it,sec:sc.name,rd:r,R})})});return o}
 async function startW(){
-  unlock();
+  unlock();unlockCoach();
   P={w:CUR,st:mkSteps(CUR),i:0,el:0,last:Date.now(),paused:false,fin:false};
   P.ex=P.st.map((s,i)=>s.rest?-1:i).filter(i=>i>=0);
   $("#player").hidden=false;
-  try{P.wl=await navigator.wakeLock.request("screen")}catch(e){}
-  go(0);clearInterval(TK);TK=setInterval(tick,200);
+  go(0);clearInterval(TK);TK=setInterval(tick,200);   /* 1re annonce dans le geste du toucher (exigé par iPhone) */
+  const p0=P;try{navigator.wakeLock.request("screen").then(l=>{p0.wl=l}).catch(()=>{})}catch(e){}
 }
 const nm=s=>X[s.id][0];
 function go(i,auto){
@@ -534,7 +542,8 @@ function go(i,auto){
   P.i=Math.max(0,i);const st=P.st[P.i];P.left=st.s??null;P.len=st.s||0;P.t0=0;P.bp=0;P.vc=0;P.half=false;
   const nx=P.st[P.i+1];
   /* auto = enchaînement naturel après le compte à rebours : on laisse finir « Stop » / « Go » */
-  if(st.rest)speak(st.prep?`Préparez-vous. Premier exercice : ${nm(nx)}`:st.s<=6?`Ensuite : ${nm(nx)}`:`Repos. Prochain exercice : ${nm(nx)}${nx.r?`, ${nx.r} répétitions`:""}`,auto);
+  if(st.rest){const t=st.prep?`Préparez-vous. Premier exercice : ${nm(nx)}`:st.s<=6?`Ensuite : ${nm(nx)}`:`Repos. Prochain exercice : ${nm(nx)}${nx.r?`, ${nx.r} répétitions`:""}`;
+    if(auto){const pi=P.i;setTimeout(()=>{if(P&&P.i===pi&&!P.fin)speak(t)},650)}else speak(t)}
   else if(!auto)speak(st.r?`${nm(st)}. ${st.r} répétitions`:`${nm(st)}. ${st.s} secondes. C'est parti !`);
   drawPlayer();
 }
@@ -545,10 +554,10 @@ function tick(){
   if(P.left!=null){
     P.left-=dt;const c=Math.ceil(P.left);
     const rs=P.st[P.i].rest;
-    if(!rs&&!P.half&&P.len>=10&&P.left<=P.len/2){P.half=true;say("Half time!")}
+    if(!rs&&!P.half&&P.len>=10&&P.left<=P.len/2){P.half=true;coach("half")}
     if(c<=3&&c>=1&&P.bp!==c){P.bp=c;beep(660)}
-    if(c>=1&&c<=(rs?4:3)&&P.vc!==c){P.vc=c;say(c===4?"Ready?":CNT[c]+"…")}
-    if(P.left<=0){beep(990,.35);say(rs?"Go!":"Stop!");go(P.i+1,true);return}
+    if(c>=1&&c<=(rs?4:3)&&P.vc!==c){P.vc=c;coach(c===4?"ready":CNT[c])}
+    if(P.left<=0){beep(990,.35);coach(rs?"go":"stop");go(P.i+1,true);return}
   }
   upd();
 }
@@ -579,7 +588,7 @@ function upd(){
   else{el.textContent=mmss(Math.ceil(P.left));const g=document.getElementById("pg");if(g)g.setAttribute("stroke-dashoffset",C*(1-Math.max(0,P.left)/P.len))}
 }
 function finish(auto){
-  P.fin=true;if(!auto)beep(990,.5);speak("Bravo ! Séance terminée.",auto);
+  P.fin=true;if(!auto)beep(990,.5);if(auto)setTimeout(()=>speak("Bravo ! Séance terminée."),650);else speak("Bravo ! Séance terminée.");
   const n=P.ex.length,c=kcal(P.el);
   $("#player").innerHTML=`<div class="pw"><div class="res"><div class="ok"><svg class="i" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div><h2>Séance terminée !</h2><p style="color:var(--mut)">${esc(P.w.title)} · ${esc(P.w.sub)}</p>
   <div class="rg"><div><b>${mmss(P.el)}</b><small>Durée</small></div><div><b>${c}</b><small>kcal</small></div><div><b>${n}</b><small>Exercices</small></div></div>
